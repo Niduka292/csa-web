@@ -146,8 +146,24 @@ export default function App() {
       : EVENTS_GALLERY.filter((ev) => ev.category === selectedCategory);
 
   const patronBearer = OFFICE_BEARERS.find((b) => b.tier === 'patron');
-  const executiveBearers = OFFICE_BEARERS.filter((b) => b.tier === 'executive');
+  const officeBearers = OFFICE_BEARERS.filter((b) => b.tier === 'bearer');
   const committeeBearers = OFFICE_BEARERS.filter((b) => b.tier === 'committee');
+
+  const renderBearerAvatar = (member, sizeClass, textClass = 'text-lg') =>
+    member.image ? (
+      <img
+        src={member.image}
+        alt={member.name}
+        className={`${sizeClass} object-cover border border-white/15 shrink-0`}
+      />
+    ) : (
+      <div
+        aria-hidden="true"
+        className={`${sizeClass} shrink-0 bg-gradient-to-br from-sky-500/25 via-navy-800 to-navy-950 border border-sky-400/30 flex items-center justify-center font-display font-bold tracking-wide text-sky-300 ${textClass}`}
+      >
+        {member.initials}
+      </div>
+    );
 
   const handleContactSubmit = (e) => {
     e.preventDefault();
@@ -504,169 +520,192 @@ export default function App() {
             </div>
           </div>
 
-          {/* Senior Treasurer / Academic Advisor Spotlight Banner */}
+          {/* Level 1: Senior Treasurer & Academic Advisor */}
           {patronBearer && (
-            <div className="mt-12 glass-card rounded-3xl p-6 sm:p-8 border border-sky-400/25">
-              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="mt-12 glass-card rounded-3xl p-6 sm:p-8 border border-sky-400/25 border-l-4 border-l-sky-400 relative overflow-hidden">
+              <div className="absolute -right-16 -top-16 w-56 h-56 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
+              <div className="relative flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                  <img
-                    src={patronBearer.image}
-                    alt={patronBearer.name}
-                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-sky-400/40 shadow-lg"
-                  />
+                  {renderBearerAvatar(patronBearer, 'w-16 h-16 sm:w-20 sm:h-20 rounded-2xl', 'text-xl')}
                   <div>
-                    <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-xs font-mono uppercase tracking-wider">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-mono uppercase tracking-wider">
                       {patronBearer.role}
                     </div>
-                    <h3 className="mt-2 font-display text-2xl font-bold text-white">
+                    <h2 className="mt-2.5 font-display text-2xl sm:text-3xl font-bold text-white">
                       {patronBearer.name}
-                    </h3>
-                    <p className="text-xs font-mono text-slate-400 mt-0.5">
+                    </h2>
+                    <p className="text-xs font-mono text-slate-400 mt-1">
                       {patronBearer.year} • University of Sri Jayewardenepura
                     </p>
-                    <p className="mt-2 text-sm text-slate-300 max-w-2xl">
+                    <p className="mt-2.5 text-sm text-slate-300 max-w-2xl leading-relaxed">
                       {patronBearer.bio}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 self-end md:self-center">
-                  <a
-                    href={`mailto:${patronBearer.email}`}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-white/10 text-xs font-medium text-white transition-colors"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Contact Advisor</span>
-                  </a>
-                </div>
+                {patronBearer.email && (
+                  <div className="flex items-center gap-2.5 self-end md:self-center shrink-0">
+                    <a
+                      href={`mailto:${patronBearer.email}`}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 border border-white/10 text-xs font-medium text-white transition-colors"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Contact Advisor</span>
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* Top Executive Board (President, General Secretary, Vice President) */}
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {executiveBearers.map((member) => (
-              <div
-                key={member.id}
-                className="glass-card glass-card-hover rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden"
-              >
-                <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-sky-400 via-white to-sky-500 opacity-75" />
-                <div>
-                  <div className="flex items-center gap-4">
-                    <img
-                      src={member.image}
-                      alt={member.name}
-                      className="w-16 h-16 rounded-2xl object-cover border border-white/15"
-                    />
-                    <div>
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-mono uppercase tracking-wider bg-white text-navy-950 font-semibold">
-                        {member.role}
-                      </span>
-                      <h3 className="mt-1.5 font-display text-lg font-bold text-white">
+          {/* Level 2: Unified Office Bearers (President through Sub Editor in exact order) */}
+          <div className="mt-12">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+                Office Bearers
+              </h2>
+              <span className="text-xs font-mono uppercase tracking-wider text-sky-400">
+                {String(officeBearers.length).padStart(2, '0')} Positions
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+              {officeBearers.map((member, index) => {
+                const isLead = index === 0;
+                const rankLabel = String(index + 1).padStart(2, '0');
+                return (
+                  <div
+                    key={member.id}
+                    className={`glass-card glass-card-hover rounded-2xl p-5 sm:p-6 relative overflow-hidden flex items-start gap-4 sm:gap-5 ${
+                      isLead ? 'md:col-span-2 border-sky-400/30' : ''
+                    }`}
+                  >
+                    {isLead && (
+                      <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-sky-400 via-white to-sky-500 opacity-80" />
+                    )}
+
+                    {renderBearerAvatar(
+                      member,
+                      isLead ? 'w-16 h-16 sm:w-20 sm:h-20 rounded-2xl' : 'w-14 h-14 rounded-xl',
+                      isLead ? 'text-xl' : 'text-base'
+                    )}
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-mono uppercase tracking-wider ${
+                            isLead
+                              ? 'bg-white text-navy-950 font-semibold'
+                              : 'bg-sky-500/15 text-sky-300 border border-sky-400/25'
+                          }`}
+                        >
+                          {member.role}
+                        </span>
+                        <span className="text-xs font-mono text-slate-500 shrink-0">
+                          {rankLabel}
+                        </span>
+                      </div>
+
+                      <h3
+                        className={`mt-2 font-display font-bold text-white leading-snug ${
+                          isLead ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'
+                        }`}
+                      >
                         {member.name}
                       </h3>
-                      <p className="text-xs text-slate-400">{member.year}</p>
+
+                      <p className="mt-0.5 text-xs font-mono text-slate-400">
+                        {member.year}
+                      </p>
+
+                      {member.bio && (
+                        <p className="mt-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
+                          {member.bio}
+                        </p>
+                      )}
+
+                      {(member.linkedin || member.github || member.email) && (
+                        <div className="mt-4 pt-3 border-t border-white/10 flex items-center gap-2">
+                          {member.linkedin && (
+                            <a
+                              href={member.linkedin}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`${member.name} LinkedIn`}
+                              className="p-1.5 rounded-lg bg-navy-900/90 hover:bg-sky-500 hover:text-navy-950 text-slate-300 border border-white/10 transition-colors"
+                            >
+                              <Linkedin className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          {member.github && (
+                            <a
+                              href={member.github}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`${member.name} GitHub`}
+                              className="p-1.5 rounded-lg bg-navy-900/90 hover:bg-white hover:text-navy-950 text-slate-300 border border-white/10 transition-colors"
+                            >
+                              <Github className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          {member.email && (
+                            <a
+                              href={`mailto:${member.email}`}
+                              aria-label={`Email ${member.name}`}
+                              className="p-1.5 rounded-lg bg-navy-900/90 hover:bg-sky-400 hover:text-navy-950 text-slate-300 border border-white/10 transition-colors"
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <p className="mt-4 text-sm text-slate-300 leading-relaxed">
-                    {member.bio}
-                  </p>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between">
-                  <span className="text-xs font-mono text-slate-400 truncate">
-                    {member.email}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={member.linkedin}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`${member.name} LinkedIn`}
-                      className="p-2 rounded-lg bg-navy-900/90 hover:bg-sky-500 hover:text-navy-950 text-slate-300 border border-white/10 transition-colors"
-                    >
-                      <Linkedin className="w-3.5 h-3.5" />
-                    </a>
-                    {member.github && (
-                      <a
-                        href={member.github}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`${member.name} GitHub`}
-                        className="p-2 rounded-lg bg-navy-900/90 hover:bg-white hover:text-navy-950 text-slate-300 border border-white/10 transition-colors"
-                      >
-                        <Github className="w-3.5 h-3.5" />
-                      </a>
-                    )}
-                    <a
-                      href={`mailto:${member.email}`}
-                      aria-label={`Email ${member.name}`}
-                      className="p-2 rounded-lg bg-navy-900/90 hover:bg-sky-400 hover:text-navy-950 text-slate-300 border border-white/10 transition-colors"
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
-                </div>
-              </div>
-            ))}
+                );
+              })}
+            </div>
           </div>
 
-          {/* Committee & Executive Officers */}
-          <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {committeeBearers.map((member) => (
-              <div
-                key={member.id}
-                className="glass-card glass-card-hover rounded-2xl p-5 flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-3.5">
-                    <img
-                      src={member.image}
-                      alt={member.name}
-                      className="w-14 h-14 rounded-xl object-cover border border-white/10"
-                    />
-                    <div>
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-sky-400 block">
-                        {member.role}
-                      </span>
-                      <h4 className="font-display text-base font-bold text-white mt-0.5">
-                        {member.name}
-                      </h4>
-                    </div>
-                  </div>
-                  <p className="mt-3 text-xs text-slate-400 font-mono">{member.year}</p>
-                  <p className="mt-2 text-xs text-slate-300 leading-relaxed">
-                    {member.bio}
-                  </p>
-                </div>
+          {/* Level 3: Committee Members (3x3 Compact Directory Strip) */}
+          {committeeBearers.length > 0 && (
+            <div className="mt-12">
+              <div className="flex items-center justify-between mb-5">
+                <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+                  Committee Members
+                </h2>
+                <span className="text-xs font-mono uppercase tracking-wider text-sky-400">
+                  {String(committeeBearers.length).padStart(2, '0')} Members
+                </span>
+              </div>
 
-                <div className="mt-5 pt-3.5 border-t border-white/5 flex items-center justify-between">
-                  <a
-                    href={`mailto:${member.email}`}
-                    className="text-xs text-slate-400 hover:text-sky-300 truncate max-w-[160px]"
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {committeeBearers.map((member, index) => (
+                  <div
+                    key={member.id}
+                    className="glass-card glass-card-hover rounded-2xl p-4 sm:p-5 flex items-center gap-3.5"
                   >
-                    {member.email}
-                  </a>
-                  <div className="flex items-center gap-1.5">
-                    <a
-                      href={member.linkedin}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="p-1.5 rounded-lg bg-navy-900 text-slate-400 hover:text-white border border-white/5"
-                    >
-                      <Linkedin className="w-3.5 h-3.5" />
-                    </a>
-                    <a
-                      href={`mailto:${member.email}`}
-                      className="p-1.5 rounded-lg bg-navy-900 text-slate-400 hover:text-white border border-white/5"
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                    </a>
+                    {renderBearerAvatar(member, 'w-12 h-12 rounded-xl', 'text-sm')}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-sky-400">
+                          {member.role}
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-500">
+                          {String(officeBearers.length + index + 1).padStart(2, '0')}
+                        </span>
+                      </div>
+                      <h3 className="font-display text-sm sm:text-base font-bold text-white mt-0.5 leading-snug">
+                        {member.name}
+                      </h3>
+                      <p className="text-[11px] text-slate-400 font-mono mt-0.5 truncate">
+                        {member.year}
+                      </p>
+                    </div>
                   </div>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </div>
         </section>
       )}
