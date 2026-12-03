@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Compass,
   Cpu,
@@ -17,7 +17,6 @@ import {
   Sparkles,
   Award,
   Code2,
-  BookOpen,
   Building2,
   ChevronRight,
   X,
@@ -29,7 +28,24 @@ import { VISION_PILLARS, EVENTS_GALLERY, OFFICE_BEARERS } from './data/csaData';
 
 const GALLERY_CATEGORIES = ['All', 'Hackathon', 'Symposium', 'Competition', 'Workshop', 'Networking', 'CSR Outreach'];
 
+function resolveRouteFromHash(hash) {
+  const clean = (hash || '').replace(/^#/, '').toLowerCase();
+  if (clean === 'events') return { tab: 'events', sectionId: null };
+  if (clean === 'bearers') return { tab: 'bearers', sectionId: null };
+  if (clean === 'contact') return { tab: 'home', sectionId: 'contact' };
+  if (clean === 'vision') return { tab: 'home', sectionId: 'vision' };
+  return { tab: 'home', sectionId: null };
+}
+
 export default function App() {
+  const initialRoute = resolveRouteFromHash(
+    typeof window !== 'undefined' ? window.location.hash : ''
+  );
+  const [activeTab, setActiveTab] = useState(initialRoute.tab);
+  const [activeHomeSection, setActiveHomeSection] = useState(
+    initialRoute.sectionId === 'contact' ? 'contact' : 'home'
+  );
+  const [pendingSectionId, setPendingSectionId] = useState(initialRoute.sectionId);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [activeEventModal, setActiveEventModal] = useState(null);
   const [contactForm, setContactForm] = useState({
@@ -39,6 +55,90 @@ export default function App() {
     message: '',
   });
   const [submitted, setSubmitted] = useState(false);
+
+  const navigateTo = useCallback(
+    (targetTab, sectionId = null) => {
+      const nextHash = sectionId ? `#${sectionId}` : `#${targetTab}`;
+      if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
+        window.history.pushState(null, '', nextHash);
+      }
+
+      if (targetTab !== activeTab) {
+        setActiveTab(targetTab);
+        setActiveHomeSection(sectionId === 'contact' ? 'contact' : 'home');
+        setPendingSectionId(sectionId);
+        if (!sectionId) {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+        return;
+      }
+
+      if (sectionId) {
+        if (sectionId === 'contact') setActiveHomeSection('contact');
+        const el = document.getElementById(sectionId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } else {
+        setActiveHomeSection('home');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [activeTab]
+  );
+
+  // Scroll to target section once the Home tab finishes mounting
+  useEffect(() => {
+    if (activeTab !== 'home' || !pendingSectionId) return;
+    const targetId = pendingSectionId;
+    setPendingSectionId(null);
+    const frameId = requestAnimationFrame(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [activeTab, pendingSectionId]);
+
+  // Sync browser Back/Forward hash navigation
+  useEffect(() => {
+    const onHashChange = () => {
+      const route = resolveRouteFromHash(window.location.hash);
+      setActiveTab(route.tab);
+      setActiveHomeSection(route.sectionId === 'contact' ? 'contact' : 'home');
+      if (route.sectionId) {
+        setPendingSectionId(route.sectionId);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Highlight "Contact" in Navbar when the Contact section is visible on the Home tab
+  useEffect(() => {
+    if (activeTab !== 'home' || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+    const contactEl = document.getElementById('contact');
+    if (!contactEl) return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry?.isIntersecting) {
+          setActiveHomeSection('contact');
+        } else {
+          setActiveHomeSection('home');
+        }
+      },
+      { threshold: 0.25 }
+    );
+    observer.observe(contactEl);
+    return () => observer.disconnect();
+  }, [activeTab]);
 
   const filteredEvents =
     selectedCategory === 'All'
@@ -63,7 +163,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-navy-950 text-white relative selection:bg-sky-400/30 selection:text-sky-100">
+    <div className="min-h-screen flex flex-col bg-navy-950 text-white relative selection:bg-sky-400/30 selection:text-sky-100">
       {/* Subtle Architectural Grid Overlay & Radial Ambient Lights */}
       <div className="fixed inset-0 bg-grid-navy pointer-events-none z-0" />
       <div
@@ -74,11 +174,18 @@ export default function App() {
         }}
       />
 
-      <Navbar />
+      <Navbar
+        activeTab={activeTab}
+        activeHomeSection={activeHomeSection}
+        onNavigate={navigateTo}
+      />
 
-      {/* =====================================================================
-          HERO SECTION WITH CENTERED SEAMLESS FLOCK-OF-BIRDS -> CSA ANIMATION
-      ===================================================================== */}
+      <main className="flex-1">
+        {activeTab === 'home' && (
+          <>
+          {/* =====================================================================
+              HERO SECTION WITH CENTERED SEAMLESS FLOCK-OF-BIRDS -> CSA ANIMATION
+          ===================================================================== */}
       <section
         id="home"
         className="relative z-10 min-h-screen pt-24 pb-16 md:pt-28 md:pb-24 flex flex-col items-center justify-center overflow-hidden border-b border-white/5"
@@ -111,6 +218,10 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-center gap-4 pt-3">
               <a
                 href="#vision"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('home', 'vision');
+                }}
                 className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white text-navy-950 font-semibold text-sm hover:bg-sky-300 transition-all shadow-xl shadow-white/10"
               >
                 <span>Explore Our Vision</span>
@@ -118,6 +229,10 @@ export default function App() {
               </a>
               <a
                 href="#events"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('events');
+                }}
                 className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-navy-900/80 text-white font-medium text-sm border border-white/15 hover:border-sky-400/50 hover:bg-navy-800/80 transition-all"
               >
                 <span>Event Gallery</span>
@@ -203,6 +318,10 @@ export default function App() {
                 <span className="text-xs text-slate-400">Est. Department of Computer Science</span>
                 <a
                   href="#bearers"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo('bearers');
+                  }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-sky-400 hover:text-sky-300"
                 >
                   <span>Meet Leadership</span>
@@ -250,21 +369,24 @@ export default function App() {
           </div>
         </div>
       </section>
+        </>
+      )}
 
       {/* =====================================================================
-          EVENT GALLERY SECTION
+          EVENT GALLERY TAB
       ===================================================================== */}
-      <section id="events" className="relative z-10 py-24 md:py-32 border-b border-white/5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div>
-              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-sky-400 mb-3">
-                <Calendar className="w-4 h-4" />
-                <span>02 // Chronicle of Innovation</span>
-              </div>
-              <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
-                Event Gallery
-              </h2>
+      {activeTab === 'events' && (
+        <section id="events" className="relative z-10 pt-28 md:pt-36 pb-24">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div>
+                <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-sky-400 mb-3">
+                  <Calendar className="w-4 h-4" />
+                  <span>02 // Chronicle of Innovation</span>
+                </div>
+                <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
+                  Event Gallery
+                </h1>
               <p className="mt-3 text-slate-400 text-base max-w-2xl">
                 Highlights from our national hackathons, AI symposiums, algorithmic programming leagues, and community outreach programs.
               </p>
@@ -353,22 +475,24 @@ export default function App() {
             ))}
           </div>
         </div>
-      </section>
+        </section>
+      )}
 
       {/* =====================================================================
-          CURRENT OFFICE BEARERS SECTION
+          CURRENT OFFICE BEARERS TAB
       ===================================================================== */}
-      <section id="bearers" className="relative z-10 py-24 md:py-32 border-b border-white/5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div>
-              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-sky-400 mb-3">
-                <Award className="w-4 h-4" />
-                <span>03 // Executive Board 2026/2027</span>
-              </div>
-              <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
-                Current Office Bearers
-              </h2>
+      {activeTab === 'bearers' && (
+        <section id="bearers" className="relative z-10 pt-28 md:pt-36 pb-24">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div>
+                <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-sky-400 mb-3">
+                  <Award className="w-4 h-4" />
+                  <span>03 // Executive Board 2026/2027</span>
+                </div>
+                <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
+                  Current Office Bearers
+                </h1>
               <p className="mt-3 text-slate-400 text-base max-w-2xl">
                 Dedicated student leaders and academic advisors steering the Computer Science Association at the Faculty of Applied Sciences.
               </p>
@@ -544,12 +668,14 @@ export default function App() {
             ))}
           </div>
         </div>
-      </section>
+        </section>
+      )}
 
       {/* =====================================================================
-          CONTACT SECTION
+          CONTACT SECTION (ON HOME PAGE)
       ===================================================================== */}
-      <section id="contact" className="relative z-10 py-24 md:py-32">
+      {activeTab === 'home' && (
+        <section id="contact" className="relative z-10 py-24 md:py-32">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
             {/* Left Column: Official Coordinates & Direct Channels */}
@@ -744,7 +870,9 @@ export default function App() {
             <DepartmentMap3D />
           </div>
         </div>
-      </section>
+        </section>
+      )}
+      </main>
 
       {/* =====================================================================
           FOOTER
@@ -761,16 +889,44 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-6 text-xs text-slate-400">
-            <a href="#vision" className="hover:text-white transition-colors">
-              Vision
+            <a
+              href="#home"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('home');
+              }}
+              className="hover:text-white transition-colors"
+            >
+              Home & Vision
             </a>
-            <a href="#events" className="hover:text-white transition-colors">
+            <a
+              href="#events"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('events');
+              }}
+              className="hover:text-white transition-colors"
+            >
               Events
             </a>
-            <a href="#bearers" className="hover:text-white transition-colors">
+            <a
+              href="#bearers"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('bearers');
+              }}
+              className="hover:text-white transition-colors"
+            >
               Office Bearers
             </a>
-            <a href="#contact" className="hover:text-white transition-colors">
+            <a
+              href="#contact"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('home', 'contact');
+              }}
+              className="hover:text-white transition-colors"
+            >
               Contact
             </a>
           </div>
