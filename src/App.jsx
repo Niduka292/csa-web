@@ -31,6 +31,8 @@ import {
   CALENDAR_CONFIG_EVENT,
   loadCalendarState,
   saveCalendarState,
+  fetchRemoteCalendarState,
+  loadCloudSyncConfig,
   resolveEffectExecution,
   getColomboTodayISO,
 } from './data/sriLankaCalendarStore';
@@ -150,10 +152,33 @@ export default function App() {
       setTodayISO(getColomboTodayISO());
     }, 60 * 1000);
 
+    // Fetch globally published config (Cloud Sync URL or /calendar-config.json) so all visitors see updates
+    const syncRemote = async () => {
+      try {
+        const isAdminSession =
+          typeof window !== 'undefined' &&
+          window.sessionStorage.getItem('csa_admin_unlocked_v1') === 'true';
+        if (isAdminSession) return;
+        const remote = await fetchRemoteCalendarState();
+        if (remote) {
+          setCalendarState(remote);
+          saveCalendarState(remote);
+        }
+      } catch {
+        // Fallback silently to local/default config when offline
+      }
+    };
+
+    syncRemote();
+    const syncTimer = loadCloudSyncConfig().apiUrl
+      ? setInterval(syncRemote, 60 * 1000)
+      : null;
+
     return () => {
       window.removeEventListener('storage', onStorage);
       window.removeEventListener(CALENDAR_CONFIG_EVENT, onCustomConfig);
       clearInterval(dateTimer);
+      if (syncTimer) clearInterval(syncTimer);
     };
   }, []);
 

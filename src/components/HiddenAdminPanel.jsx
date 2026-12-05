@@ -22,6 +22,7 @@ import {
   CheckCircle2,
   Layers,
   Globe,
+  CloudUpload,
 } from 'lucide-react';
 import {
   EVENT_CATEGORIES,
@@ -31,6 +32,10 @@ import {
   getEventLifecycleStatus,
   resetCalendarState,
   mergeAnnualCalendarUpdate,
+  loadCloudSyncConfig,
+  saveCloudSyncConfig,
+  publishRemoteCalendarState,
+  sanitizeStateForPublish,
 } from '../data/sriLankaCalendarStore';
 import { ANIMATION_PRESETS, TARGET_PAGE_OPTIONS, getPresetById } from '../data/animationPresets';
 import CalendarGridView from './admin/CalendarGridView';
@@ -91,11 +96,43 @@ export default function HiddenAdminPanel({
   const [newPasscode, setNewPasscode] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
 
+  const [cloudSync, setCloudSync] = useState(() => loadCloudSyncConfig());
+  const [isPublishing, setIsPublishing] = useState(false);
+
   const todayISO = getColomboTodayISO();
 
   const notify = (msg) => {
     setStatusMessage(msg);
     setTimeout(() => setStatusMessage(''), 3600);
+  };
+
+  const handlePublishLive = async () => {
+    if (!cloudSync?.apiUrl?.trim()) {
+      setActiveTab('data');
+      notify('Configure a Cloud Sync API URL below (or download calendar-config.json) to publish to all visitors.');
+      return;
+    }
+    setIsPublishing(true);
+    try {
+      await publishRemoteCalendarState(calendarState, cloudSync);
+      notify('Published live! All website visitors on desktop and mobile will now see this active theme.');
+    } catch (err) {
+      notify(err?.message || 'Failed to publish to Cloud Sync URL.');
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handleDownloadPublicConfig = () => {
+    const payload = sanitizeStateForPublish(calendarState);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'calendar-config.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('Downloaded calendar-config.json — place it in public/calendar-config.json and deploy for all visitors.');
   };
 
   const handleUnlock = (e) => {
@@ -571,6 +608,21 @@ export default function HiddenAdminPanel({
                 <option value="ta" className="bg-navy-950">தமிழ்</option>
               </select>
             </div>
+
+            <button
+              type="button"
+              onClick={handlePublishLive}
+              disabled={isPublishing}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 text-navy-950 font-semibold text-xs hover:bg-sky-400 disabled:opacity-50 transition-colors"
+              title={
+                cloudSync?.apiUrl
+                  ? 'Push active theme & calendar to all visitors immediately'
+                  : 'Set up Cloud Sync URL to publish live to all visitors'
+              }
+            >
+              <CloudUpload className="w-3.5 h-3.5" />
+              <span>{isPublishing ? 'Publishing...' : 'Publish to All Visitors'}</span>
+            </button>
 
             <button
               type="button"
@@ -1505,6 +1557,88 @@ export default function HiddenAdminPanel({
             TAB 4: GAZETTE DATA & SECURITY
         =================================================================== */}
         {activeTab === 'data' && (
+          <div className="space-y-6">
+            {/* Global Publishing & Cloud Sync */}
+            <div className="glass-card rounded-3xl p-6 border border-sky-400/25 space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
+                    <CloudUpload className="w-4 h-4 text-sky-400" />
+                    <span>Global Publishing (All Visitors &amp; Mobile Devices)</span>
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Browser edits save locally first. To make an activated theme visible to <strong>everyone</strong> visiting the website, connect a JSON endpoint (e.g. Firebase Realtime DB <code>.json</code> or JSONBin.io) or deploy <code>public/calendar-config.json</code>.
+                  </p>
+                </div>
+                <span
+                  className={`px-3 py-1 rounded-full text-[11px] font-mono shrink-0 ${
+                    cloudSync?.apiUrl
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                      : 'bg-amber-500/15 text-amber-200 border border-amber-400/30'
+                  }`}
+                >
+                  {cloudSync?.apiUrl ? 'Cloud Sync Connected' : 'Static Config Mode'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <input
+                  type="url"
+                  value={cloudSync.apiUrl}
+                  onChange={(e) => setCloudSync({ ...cloudSync, apiUrl: e.target.value })}
+                  placeholder="Cloud JSON API URL (e.g. https://your-project.firebaseio.com/csa-calendar.json)"
+                  className="md:col-span-6 px-3.5 py-2.5 rounded-xl bg-navy-950 border border-white/10 text-xs text-white placeholder-slate-500"
+                />
+                <input
+                  type="text"
+                  value={cloudSync.headerName}
+                  onChange={(e) => setCloudSync({ ...cloudSync, headerName: e.target.value })}
+                  placeholder="Auth Header (e.g. X-Master-Key)"
+                  className="md:col-span-3 px-3.5 py-2.5 rounded-xl bg-navy-950 border border-white/10 text-xs text-white placeholder-slate-500"
+                />
+                <input
+                  type="password"
+                  value={cloudSync.apiKey}
+                  onChange={(e) => setCloudSync({ ...cloudSync, apiKey: e.target.value })}
+                  placeholder="API Key (optional)"
+                  className="md:col-span-3 px-3.5 py-2.5 rounded-xl bg-navy-950 border border-white/10 text-xs text-white placeholder-slate-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveCloudSyncConfig(cloudSync);
+                    notify('Saved Cloud Sync settings.');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-navy-800 border border-white/10 text-xs text-white hover:border-sky-400/40"
+                >
+                  Save Endpoint
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveCloudSyncConfig(cloudSync);
+                    handlePublishLive();
+                  }}
+                  disabled={isPublishing}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 text-navy-950 font-semibold text-xs hover:bg-sky-400 disabled:opacity-50"
+                >
+                  <CloudUpload className="w-3.5 h-3.5" />
+                  <span>{isPublishing ? 'Publishing...' : 'Publish Live Now'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPublicConfig}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-navy-950 font-semibold text-xs hover:bg-sky-300"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download public/calendar-config.json</span>
+                </button>
+              </div>
+            </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Gazette Import/Export & Global Accessibility */}
             <div className="glass-card rounded-3xl p-6 border border-white/10 space-y-5">
@@ -1653,6 +1787,7 @@ export default function HiddenAdminPanel({
                 </button>
               </div>
             </div>
+          </div>
           </div>
         )}
       </div>

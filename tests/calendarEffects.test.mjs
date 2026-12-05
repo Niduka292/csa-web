@@ -9,6 +9,7 @@ import {
   getEventsOnDate,
   getEventLifecycleStatus,
   mergeAnnualCalendarUpdate,
+  sanitizeStateForPublish,
   getColomboTodayISO,
 } from '../src/data/sriLankaCalendarStore.js';
 
@@ -220,4 +221,15 @@ test('13. Asia/Colombo timezone helper returns valid YYYY-MM-DD', () => {
   const iso = getColomboTodayISO(new Date('2026-12-05T04:00:00Z'));
   assert.match(iso, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(iso, '2026-12-05');
+});
+
+test('14. sanitizeStateForPublish strips passcode and preserves published theme', () => {
+  const state = createDefaultCalendarState();
+  state.mode = 'manual';
+  state.manualPresetId = 'christmas_snowfall';
+  const pub = sanitizeStateForPublish(state);
+  assert.equal('passcode' in pub, false);
+  assert.equal(pub.mode, 'manual');
+  assert.equal(pub.manualPresetId, 'christmas_snowfall');
+  assert.ok(pub.publishedAt);
 });

@@ -64,17 +64,25 @@ export default function HolidayEffectsOverlay({
     let particles = [];
     let rafId = null;
     let disabled = false;
+    let prevCompact = null;
 
     const drawOnce = () => runFrame(ctx, particles, layers, env, preset.ambientGlow);
 
-    const setup = () => {
+    const setup = (forceRebuild = false) => {
       const rect =
         contained && containerRef.current
           ? containerRef.current.getBoundingClientRect()
-          : { width: window.innerWidth, height: window.innerHeight };
-      env.width = Math.max(120, Math.floor(rect.width));
-      env.height = Math.max(120, Math.floor(rect.height));
-      env.compact = env.width < 640;
+          : {
+              width: document.documentElement?.clientWidth || window.innerWidth,
+              height: window.innerHeight,
+            };
+      const nextWidth = Math.max(120, Math.floor(rect.width));
+      const nextHeight = Math.max(120, Math.floor(rect.height));
+      const nextCompact = nextWidth < 640;
+
+      env.width = nextWidth;
+      env.height = nextHeight;
+      env.compact = nextCompact;
 
       disabled = env.compact && !contained && settings.mobileBehavior === 'disabled';
       if (disabled) {
@@ -91,11 +99,22 @@ export default function HolidayEffectsOverlay({
       canvas.style.height = `${env.height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const mobileScale = env.compact && settings.mobileBehavior !== 'auto' ? 0.65 : 1;
-      const areaScale = contained ? Math.max(0.4, (env.width * env.height) / (1280 * 720)) : 1;
-      particles = buildParticles(layers, env, densityMult * mobileScale * perfScale * areaScale);
+      // Avoid resetting particles on mobile address-bar scroll resize unless breakpoint changed
+      if (forceRebuild || particles.length === 0 || prevCompact !== nextCompact) {
+        prevCompact = nextCompact;
+        const mobileScale = env.compact && settings.mobileBehavior !== 'auto' ? 0.78 : 1;
+        const areaScale = contained ? Math.max(0.45, (env.width * env.height) / (1280 * 720)) : 1;
+        particles = buildParticles(layers, env, densityMult * mobileScale * perfScale * areaScale);
+      } else {
+        for (let i = 0; i < particles.length; i++) {
+          if (particles[i].x > env.width) particles[i].x = Math.random() * env.width;
+          if (particles[i].y > env.height) particles[i].y = Math.random() * env.height;
+        }
+      }
       if (!shouldAnimate) drawOnce();
     };
+
+    const onResize = () => setup(false);
 
     const loop = () => {
       if (!document.hidden && !disabled) {
@@ -105,19 +124,21 @@ export default function HolidayEffectsOverlay({
       rafId = requestAnimationFrame(loop);
     };
 
-    setup();
+    setup(true);
     if (shouldAnimate) rafId = requestAnimationFrame(loop);
-    window.addEventListener('resize', setup);
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('orientationchange', onResize, { passive: true });
 
     let resizeObserver = null;
     if (contained && containerRef.current && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(setup);
+      resizeObserver = new ResizeObserver(onResize);
       resizeObserver.observe(containerRef.current);
     }
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', setup);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
       resizeObserver?.disconnect();
       particles = [];
     };
@@ -154,8 +175,8 @@ export default function HolidayEffectsOverlay({
       ref={containerRef}
       className={
         contained
-          ? `absolute inset-0 pointer-events-none overflow-hidden ${className}`
-          : 'fixed inset-0 pointer-events-none z-[35]'
+          ? `absolute inset-0 w-full h-full pointer-events-none overflow-hidden ${className}`
+          : 'fixed inset-0 w-full h-full pointer-events-none z-[35]'
       }
     >
       <canvas ref={canvasRef} aria-hidden="true" className="block pointer-events-none" />

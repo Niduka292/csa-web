@@ -1590,3 +1590,119 @@ export function mergeAnnualCalendarUpdate(currentState, incomingPayload) {
     lastCalendarSyncAt: nowStamp,
   };
 }
+
+// ===========================================================================
+// SHARED / GLOBAL PUBLISHING & REMOTE SYNC (ALL VISITORS)
+// ===========================================================================
+
+export const CLOUD_SYNC_STORAGE_KEY = 'csa_sl_cloud_sync_v1';
+export const PUBLIC_CONFIG_PATH = '/calendar-config.json';
+
+function getEnvVar(key) {
+  try {
+    return typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env[key] || '' : '';
+  } catch {
+    return '';
+  }
+}
+
+export function loadCloudSyncConfig() {
+  const envUrl = getEnvVar('VITE_CALENDAR_API_URL');
+  const envKey = getEnvVar('VITE_CALENDAR_API_KEY');
+  const envHeader = getEnvVar('VITE_CALENDAR_API_HEADER') || 'X-Master-Key';
+  const base = { apiUrl: envUrl, apiKey: envKey, headerName: envHeader };
+
+  if (typeof window === 'undefined') return base;
+  try {
+    const raw = window.localStorage.getItem(CLOUD_SYNC_STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    return {
+      apiUrl: parsed.apiUrl || envUrl,
+      apiKey: parsed.apiKey || envKey,
+      headerName: parsed.headerName || envHeader,
+    };
+  } catch {
+    return base;
+  }
+}
+
+export function saveCloudSyncConfig(syncCfg) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CLOUD_SYNC_STORAGE_KEY, JSON.stringify(syncCfg));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Strips sensitive passcode before publishing to a public JSON endpoint or file. */
+export function sanitizeStateForPublish(state) {
+  const { passcode, ...publicState } = state;
+  return {
+    ...publicState,
+    publishedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Fetches the globally published calendar/effects config so every visitor on
+ * desktop and mobile sees the exact same active theme.
+ * Priority: configured Cloud Sync API URL -> static /calendar-config.json.
+ */
+export async function fetchRemoteCalendarState(syncCfg = loadCloudSyncConfig()) {
+  const targetUrl = syncCfg?.apiUrl?.trim()
+    ? syncCfg.apiUrl.trim()
+    : `${PUBLIC_CONFIG_PATH}?t=${Date.now()}`;
+
+  const headers = {};
+  if (syncCfg?.apiUrl && syncCfg?.apiKey) {
+    headers[syncCfg.headerName || 'X-Master-Key'] = syncCfg.apiKey;
+  }
+
+  const res = await fetch(targetUrl, { cache: 'no-store', headers });
+  if (!res.ok) return null;
+
+  const json = await res.json();
+  // Support JSONBin.io v3 `{ record: ... }` wrapper as well as raw objects
+  const payload = json?.record && typeof json.record === 'object' ? json.record : json;
+  if (!payload || !Array.isArray(payload.events)) return null;
+
+  const localCurrent = loadCalendarState();
+  const defaults = createDefaultCalendarState();
+  return migratePresetAssignments({
+    ...defaults,
+    ...payload,
+    passcode: localCurrent.passcode || defaults.passcode,
+    globalSettings: { ...defaults.globalSettings, ...(payload.globalSettings || {}) },
+  });
+}
+
+/**
+ * Publishes the current calendar/effects state to the configured Cloud Sync URL
+ * (e.g. Firebase Realtime Database .json, JSONBin.io bin, or custom REST API).
+ */
+export async function publishRemoteCalendarState(state, syncCfg = loadCloudSyncConfig()) {
+  const url = syncCfg?.apiUrl?.trim();
+  if (!url) {
+    throw new Error('No Cloud Sync API URL configured. Download calendar-config.json or set an API URL.');
+  }
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (syncCfg?.apiKey) {
+    headers[syncCfg.headerName || 'X-Master-Key'] = syncCfg.apiKey;
+  }
+
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify(sanitizeStateForPublish(state)),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Publish failed (${res.status}): ${text || res.statusText}`);
+  }
+
+  return res.json().catch(() => ({ ok: true }));
+}
