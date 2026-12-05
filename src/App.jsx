@@ -24,23 +24,37 @@ import {
 import Navbar from './components/Navbar';
 import FlockLogoCanvas from './components/FlockLogoCanvas';
 import DepartmentMap3D, { DCS_MAPS_LINK } from './components/DepartmentMap3D';
+import HolidayEffectsOverlay from './components/HolidayEffectsOverlay';
+import HiddenAdminPanel from './components/HiddenAdminPanel';
 import { VISION_PILLARS, EVENTS_GALLERY, OFFICE_BEARERS } from './data/csaData';
+import {
+  CALENDAR_CONFIG_EVENT,
+  loadCalendarState,
+  saveCalendarState,
+  resolveEffectExecution,
+  getColomboTodayISO,
+} from './data/sriLankaCalendarStore';
 
 const GALLERY_CATEGORIES = ['All', 'Hackathon', 'Symposium', 'Competition', 'Workshop', 'Networking', 'CSR Outreach'];
 
-function resolveRouteFromHash(hash) {
-  const clean = (hash || '').replace(/^#/, '').toLowerCase();
-  if (clean === 'events') return { tab: 'events', sectionId: null };
-  if (clean === 'bearers') return { tab: 'bearers', sectionId: null };
-  if (clean === 'contact') return { tab: 'home', sectionId: 'contact' };
-  if (clean === 'vision') return { tab: 'home', sectionId: 'vision' };
+function resolveRouteFromLocation() {
+  if (typeof window === 'undefined') return { tab: 'home', sectionId: null };
+  const cleanHash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase();
+  const cleanPath = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').toLowerCase();
+  const params = new URLSearchParams(window.location.search || '');
+
+  if (cleanHash === 'admin' || cleanPath === 'admin' || params.has('admin')) {
+    return { tab: 'admin', sectionId: null };
+  }
+  if (cleanHash === 'events') return { tab: 'events', sectionId: null };
+  if (cleanHash === 'bearers') return { tab: 'bearers', sectionId: null };
+  if (cleanHash === 'contact') return { tab: 'home', sectionId: 'contact' };
+  if (cleanHash === 'vision') return { tab: 'home', sectionId: 'vision' };
   return { tab: 'home', sectionId: null };
 }
 
 export default function App() {
-  const initialRoute = resolveRouteFromHash(
-    typeof window !== 'undefined' ? window.location.hash : ''
-  );
+  const initialRoute = resolveRouteFromLocation();
   const [activeTab, setActiveTab] = useState(initialRoute.tab);
   const [activeHomeSection, setActiveHomeSection] = useState(
     initialRoute.sectionId === 'contact' ? 'contact' : 'home'
@@ -48,6 +62,8 @@ export default function App() {
   const [pendingSectionId, setPendingSectionId] = useState(initialRoute.sectionId);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [activeEventModal, setActiveEventModal] = useState(null);
+  const [calendarState, setCalendarState] = useState(() => loadCalendarState());
+  const [todayISO, setTodayISO] = useState(() => getColomboTodayISO());
   const [contactForm, setContactForm] = useState({
     name: '',
     email: '',
@@ -103,8 +119,8 @@ export default function App() {
 
   // Sync browser Back/Forward hash navigation
   useEffect(() => {
-    const onHashChange = () => {
-      const route = resolveRouteFromHash(window.location.hash);
+    const onLocationChange = () => {
+      const route = resolveRouteFromLocation();
       setActiveTab(route.tab);
       setActiveHomeSection(route.sectionId === 'contact' ? 'contact' : 'home');
       if (route.sectionId) {
@@ -113,9 +129,63 @@ export default function App() {
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('hashchange', onLocationChange);
+    window.addEventListener('popstate', onLocationChange);
+    return () => {
+      window.removeEventListener('hashchange', onLocationChange);
+      window.removeEventListener('popstate', onLocationChange);
+    };
   }, []);
+
+  // Sync calendar & effects configuration across tabs & refresh Asia/Colombo date periodically
+  useEffect(() => {
+    const onStorage = () => setCalendarState(loadCalendarState());
+    const onCustomConfig = (e) => {
+      if (e.detail) setCalendarState(e.detail);
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener(CALENDAR_CONFIG_EVENT, onCustomConfig);
+
+    const dateTimer = setInterval(() => {
+      setTodayISO(getColomboTodayISO());
+    }, 60 * 1000);
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener(CALENDAR_CONFIG_EVENT, onCustomConfig);
+      clearInterval(dateTimer);
+    };
+  }, []);
+
+  // Hidden keyboard shortcut (Ctrl+Shift+A or Cmd+Shift+A) to open/close admin panel
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        if (activeTab === 'admin') {
+          navigateTo('home');
+        } else {
+          navigateTo('admin');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, navigateTo]);
+
+  const handleUpdateCalendarState = useCallback((nextState) => {
+    setCalendarState(nextState);
+    saveCalendarState(nextState);
+  }, []);
+
+  const currentPage =
+    activeTab === 'home' && activeHomeSection === 'contact'
+      ? 'contact'
+      : activeTab === 'admin'
+        ? 'home'
+        : activeTab;
+
+  const execution = resolveEffectExecution(calendarState, currentPage, todayISO);
 
   // Highlight "Contact" in Navbar when the Contact section is visible on the Home tab
   useEffect(() => {
@@ -190,13 +260,43 @@ export default function App() {
         }}
       />
 
-      <Navbar
-        activeTab={activeTab}
-        activeHomeSection={activeHomeSection}
-        onNavigate={navigateTo}
-      />
+      {/* Subtle Seasonal / Sri Lankan Special Days Visual Effects */}
+      {activeTab !== 'admin' && execution.preset && (
+        <HolidayEffectsOverlay
+          activeEvent={execution.activeEvent}
+          preset={execution.preset}
+          settings={execution.effectiveSettings}
+          greetingLanguage={calendarState.greetingLanguage || 'en'}
+        />
+      )}
+
+      {activeTab !== 'admin' && (
+        <Navbar
+          activeTab={activeTab}
+          activeHomeSection={activeHomeSection}
+          onNavigate={navigateTo}
+        />
+      )}
 
       <main className="flex-1">
+        {activeTab === 'admin' && (
+          <HiddenAdminPanel
+            calendarState={calendarState}
+            onUpdateState={handleUpdateCalendarState}
+            execution={execution}
+            onExitAdmin={() => {
+              if (
+                typeof window !== 'undefined' &&
+                (window.location.pathname.toLowerCase().includes('admin') ||
+                  window.location.search.includes('admin'))
+              ) {
+                window.history.replaceState(null, '', '/#home');
+              }
+              navigateTo('home');
+            }}
+          />
+        )}
+
         {activeTab === 'home' && (
           <>
           {/* =====================================================================
@@ -916,7 +1016,8 @@ export default function App() {
       {/* =====================================================================
           FOOTER
       ===================================================================== */}
-      <footer className="relative z-10 border-t border-white/10 bg-navy-950/90 py-12">
+      {activeTab !== 'admin' && (
+        <footer className="relative z-10 border-t border-white/10 bg-navy-950/90 py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-400/30 flex items-center justify-center font-display font-bold text-xs text-sky-300">
@@ -974,7 +1075,8 @@ export default function App() {
             © {new Date().getFullYear()} CSA USJ. All rights reserved.
           </div>
         </div>
-      </footer>
+        </footer>
+      )}
 
       {/* =====================================================================
           EVENT LIGHTBOX MODAL
